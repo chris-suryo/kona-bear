@@ -6,3 +6,13 @@
 
 # Captured sensor data — keep sessions out of git until we know what we want
 *.csv
+
+# dashboard
+dashboard/node_modules/
+dashboard/.next/
+dashboard/next-env.d.ts
+dashboard/package-lock.json
+
+# secrets never enter git
+.env
+.env.*

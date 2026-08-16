@@ -4,7 +4,9 @@ A DIY wearable for Kona (~17kg / 37lb dog): accelerometer-derived activity and
 rest scoring, plus GPS location with escape detection, on a mobile-first web
 dashboard.
 
-**Status:** slice 1 authored, not yet flashed. No hardware has run this code.
+**Status:** backend + dashboard live on synthetic data; slice-1 firmware
+authored, not yet flashed. No hardware exists yet — parts list is in
+`docs/shopping-list.md`, awaiting order.
 
 ---
 
@@ -66,31 +68,36 @@ that reaches past the house, no firmware can track a dog three streets away.
 LoRa was also rejected: it needs a home base station and degrades past ~1km,
 which is precisely the range where it stops mattering.
 
-### v1 as revised (pending sign-off on the modem)
+### v1 as revised, second pass (cellular committed, sized against reality)
+
+Hardware research (2026-08-16, sources in `docs/shopping-list.md`) settled
+the fit question: the Fi Series 3 is 51 × 28 × **10 mm** and 28g, and any
+cellular dev-board build is 5-7× that volume. Weight is irrelevant at 17kg;
+**bulk is disqualifying on a flat collar** (swing, throat contact, snag). So
+v1 is **two pods**:
+
+**Activity pod (MVP, collar-viable at ~50 × 30 × 15 mm / ~35-40g):**
 
 | Part | Role | Notes |
 |---|---|---|
-| Seeed XIAO ESP32C3 | MCU, WiFi/BLE, LiPo charging | Kept. Lower deep-sleep draw than S3. |
-| **LTE-M modem w/ GNSS** (SIM7080G class) | tracking + escape reporting | **Replaces the NEO-6M outright.** |
-| MPU6050 | accelerometer | Breadboard only — see below. |
-| 1500-2000mAh LiPo | power | Protected cell, hard shell, never charge while worn. |
-| 3D-printed enclosure | housing | IP65 needs a gasket groove; USB port is the leak path. |
+| Adafruit Feather ESP32-S3 | MCU, WiFi/BLE, LiPo charge + fuel gauge | Replaces the XIAO as MVP board: onboard STEMMA QT port and JST battery jack = **zero soldering**. The XIAO's battery pads need underside solder joints — confirmed, and wrong for a first hardware project. |
+| SparkFun BMA400 (Qwiic) | accelerometer | <14.5µA, on-chip activity engine + wake-on-motion. Replaces the MPU6050 from the original spec before it was ever bought. |
+| 500mAh protected LiPo (JST-PH) | power | 29 × 36 × 4.75 mm, 10.5g. |
 
-Rough cost ~$55-65 plus a prepaid IoT SIM. Still under half a Fi collar's
-hardware with no annual subscription.
+**Tracking pod (slice 6, harness-mounted — NOT collar):**
 
-**Why the modem replaces rather than supplements the GPS:** the SIM7080G class
-has GNSS built in, so one module does both jobs. It also eliminates the
-NEO-6M's worst property — you sequence its power over AT commands instead of
-trying to gate a 45mA load off a GPIO that cannot legally drive it.
+| Part | Role | Notes |
+|---|---|---|
+| LilyGO T-SIM7080G-S3 | ESP32-S3 + LTE-M/NB-IoT + GNSS + PMU + 18650 holder | One board does modem + GPS + power, no inter-module wiring. **GNSS and LTE are mutually exclusive on SIM7080G** (shared RF chain, confirmed by LilyGO + SIMCom) — firmware serializes fix→upload. |
+| Protected 18650 | power | Holder = solder-free. 103450 pouch is the slimming path later. |
+| 1NCE SIM | data | $14 / 10 years / 500MB, LTE-M. **Target AT&T LTE-M; never NB-IoT** (no cell handover — wrong for a moving dog; AT&T is sunsetting it anyway). |
 
-### Known-bad parts to replace before the enclosure is finalized
+A XIAO ESP32C3 rides along in the order as the future miniaturization path
+(two solder joints, someday, at a makerspace).
 
-- **MPU6050** is a 2011-era part, not recommended for new designs: ~3.9mA
-  active, no onboard activity engine, 1024-byte FIFO. Fine for slice 1
-  because it's cheap and already in hand. Swap to **BMA400** (~14µA, onboard
-  activity detection) or LIS3DH before committing enclosure geometry.
-- **NEO-6M** — dropped entirely, see above.
+**Interim safety net (bought, not built): Tractive GPS** on Kona now, plus
+the existing AirTag. Cancellable the day our tracking pod works; doubles as
+the enclosure/mounting reference unit.
 
 ---
 
@@ -112,32 +119,70 @@ Deriving them is the entire purpose of slice 1.
 
 ## Roadmap
 
-- [x] **Slice 1 — prove the sensor loop.** XIAO + MPU6050 on a breadboard,
-      firmware logging raw fixed-rate accelerometer samples as CSV over
-      serial. Authored; awaiting flash.
-- [ ] **Slice 2 — calibration.** Capture real sessions on Kona (sleeping,
-      walking, playing, car ride) and derive the rest/light/active thresholds
-      from that data.
-- [ ] **Slice 3 — duty-cycled sampler.** Convert continuous logging to
-      wake / burst-sample / reduce / store / sleep. Measure real deep-sleep
-      current. This is the gate on every battery claim in this document.
-- [ ] **Slice 4 — WiFi + backend.** Heartbeat to Supabase, insert-only RLS
-      policy, dead-man's switch.
-- [ ] **Slice 5 — dashboard.** Mobile-first, on Vercel. Daily trend plus
-      last-known-location and boundary status.
-- [ ] **Slice 6 — cellular + GNSS.** Escape regime, alert on WiFi loss,
-      live tracking.
-- [ ] **Slice 7 — enclosure.** Gasketed IP65 print, antenna orientation,
-      wear testing.
+Reordered 2026-08-16: the backend and dashboard moved ahead of hardware
+because they are fully testable against a synthetic-data simulator that
+speaks the exact contract the firmware will speak. Software risk and
+hardware risk are now decoupled.
+
+- [x] **Slice 0 — backend + dashboard on synthetic data.** DONE (built and
+      verified this session): Supabase schema with RLS deny-all, `ingest` /
+      `read` / `deadman` edge functions with hashed per-credential secrets,
+      14-day synthetic seed, simulator (`tools/simulator/`), mobile-first
+      dashboard on Vercel, dead-man's switch on a 5-minute cron with SMS
+      stubbed until Twilio credentials exist.
+- [x] **Slice 1 — prove the sensor loop.** Firmware logging raw fixed-rate
+      accelerometer samples as CSV over serial. Authored for the original
+      XIAO + MPU6050 pairing; **needs porting to Feather ESP32-S3 + BMA400
+      when parts arrive** (same direct-register style). Never flashed.
+- [ ] **Slice 2 — order + bring-up.** Place the combined order
+      (`docs/shopping-list.md`). On arrival: PlatformIO on the Windows box,
+      port + flash slice 1, capture labeled calibration sessions on Kona
+      (sleeping / walking / playing / car ride).
+- [ ] **Slice 3 — duty-cycled sampler.** Wake / burst-sample / reduce /
+      store / sleep. **Multimeter gate:** measure real deep-sleep current.
+      This gates every battery claim in this document.
+- [ ] **Slice 4 — real device replaces simulator.** Thresholds from slice-2
+      data, batch upload over WiFi to the existing `ingest` endpoint,
+      heartbeats. **Auth gate: before the first real upload, replace the
+      open-ish read model with real authentication — a real home's location
+      history must not sit behind a static key alone.**
+- [ ] **Slice 5 — activity pod enclosure.** Collar-mounted print for
+      Feather + BMA400 + 500mAh. Splash-resistant, AirTag slot optional.
+- [ ] **Slice 6 — tracking pod.** T-SIM7080G-S3 escape regime: WiFi-loss →
+      escape alert while connectivity remains → serialized GNSS/LTE fix loop
+      → breadcrumbs → recovery. TinyGSM, never hand-rolled AT commands.
+      Harness-mounted enclosure. Gets its own plan when reached.
+- [ ] **Slice 7 — hardening.** Gaskets, wear testing, battery curve
+      calibration, maybe magnetic pogo charging.
 
 ---
 
-## Backend
+## Backend (built)
 
-**Supabase + Vercel** (decided). ESP32 POSTs directly to the Supabase REST API
-using an **insert-only RLS policy** — the device key must not be able to read
-history or delete rows, because a collar is a physically recoverable object.
-Dashboard deploys to Vercel.
+**Supabase + Vercel**, live. Project ref `pfaliygypoxcocdevwaa`.
+
+- **Every table is RLS deny-all.** The anon key can read nothing and write
+  nothing (verified: SELECT returns `[]`, INSERT throws an RLS violation).
+- **`ingest` edge function** — the one endpoint the collar talks to.
+  Authenticates a per-device secret (`x-device-key`, sha256 vs
+  `devices.key_hash`) and can only cause inserts. A found collar's
+  credential is worthless for reading history.
+- **`read` edge function** — the dashboard's single data endpoint
+  (`x-read-key`, same hash pattern, `read_keys` table). Serves one fixed
+  aggregate payload; cannot run arbitrary queries.
+- **`deadman` edge function** — pg_cron hits it every 5 minutes; no
+  heartbeat for 30 min → alert row + SMS (Twilio via function secrets; a
+  logged stub until those are set). Absence of data is itself a signal —
+  this is the only alert that doesn't require the device to be alive.
+- **Simulator** (`tools/simulator/`) speaks the identical ingest contract
+  the firmware will; a 14-day synthetic seed (same model in SQL,
+  `supabase/seed-synthetic.sql`) backs the dashboard until real data exists.
+- Secrets live outside git (session-local + deployment env). Rotating a
+  credential = update one hash row.
+
+Dashboard: Next.js on Vercel, mobile-first, server-side reads only (the read
+key never reaches the browser). Charts follow the dataviz-skill method with
+the validated ordinal ramp for rest/light/active.
 
 ---
 

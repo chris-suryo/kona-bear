@@ -7,10 +7,14 @@ when she gets loose. Mobile-first web dashboard.
 
 - **[PROJECT.md](PROJECT.md)** — goals, architecture, hardware, roadmap, risks
 - **[CLAUDE.md](CLAUDE.md)** — working conventions for this repo
-- **[firmware/](firmware/)** — ESP32-C3 firmware (PlatformIO)
+- **[docs/shopping-list.md](docs/shopping-list.md)** — the parts order
+- **[firmware/](firmware/)** — ESP32 firmware (PlatformIO)
+- **[dashboard/](dashboard/)** — mobile-first Next.js dashboard (Vercel)
+- **[supabase/](supabase/)** — schema, seed, and edge functions (ingest/read/deadman)
+- **[tools/simulator/](tools/simulator/)** — synthetic Kona; the firmware's contract test
 
-**Status:** slice 1 (raw accelerometer capture) authored, not yet flashed to
-hardware.
+**Status:** backend + dashboard live on 14 days of synthetic data; slice-1
+firmware authored, never flashed. No hardware exists yet.
 
 ## Flashing (Windows box)
 
