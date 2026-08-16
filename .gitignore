@@ -1,0 +1,8 @@
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+.vscode/
+
+# Captured sensor data — keep sessions out of git until we know what we want
+*.csv
